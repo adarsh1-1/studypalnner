@@ -1,0 +1,189 @@
+---
+- name: Configure PHP Application Server
+  hosts: all
+  become: yes
+  vars:
+    php_version: "7.4"
+    app_user: "apache"
+    app_group: "apache"
+    app_path: "/var/www/html/study-planner"
+
+  pre_tasks:
+    - name: Update yum cache
+      yum:
+        name: "*"
+        state: latest
+
+  tasks:
+    - name: Install required packages
+      yum:
+        name:
+          - git
+          - curl
+          - wget
+          - unzip
+          - htop
+          - nano
+          - amazon-cloudwatch-agent
+        state: present
+
+    - name: Install PHP and extensions
+      shell: |
+        amazon-linux-extras install php{{ php_version }} -y
+        yum install -y php-pdo php-mysql php-xml php-curl php-json php-mbstring
+      args:
+        executable: /bin/bash
+
+    - name: Install Apache
+      yum:
+        name:
+          - httpd
+          - mod_ssl
+        state: present
+
+    - name: Create application directory
+      file:
+        path: "{{ app_path }}"
+        state: directory
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: '0755'
+
+    - name: Clone application repository
+      git:
+        repo: "{{ git_repository_url }}"
+        dest: "{{ app_path }}"
+        version: "{{ git_branch | default('main') }}"
+        accept_hostkey: yes
+      environment:
+        GIT_SSH_COMMAND: "ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no"
+      become_user: "{{ app_user }}"
+      when: git_repository_url is defined
+
+    - name: Configure Apache for PHP application
+      template:
+        src: apache-vhost.conf.j2
+        dest: /etc/httpd/conf.d/study-planner.conf
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart Apache
+
+    - name: Configure PHP settings
+      lineinfile:
+        path: /etc/php.ini
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+        state: present
+      loop:
+        - regexp: '^display_errors ='
+          line: 'display_errors = Off'
+        - regexp: '^error_reporting ='
+          line: 'error_reporting = E_ALL & ~E_DEPRECATED & ~E_STRICT'
+        - regexp: '^memory_limit ='
+          line: 'memory_limit = 256M'
+        - regexp: '^upload_max_filesize ='
+          line: 'upload_max_filesize = 100M'
+        - regexp: '^max_execution_time ='
+          line: 'max_execution_time = 300'
+      notify: Restart Apache
+
+    - name: Create .htaccess file
+      copy:
+        content: |
+          <IfModule mod_rewrite.c>
+              RewriteEngine On
+              RewriteCond %{REQUEST_FILENAME} !-f
+              RewriteCond %{REQUEST_FILENAME} !-d
+              RewriteRule ^(.*)$ index.php?path=$1 [QSA,L]
+          </IfModule>
+        dest: "{{ app_path }}/.htaccess"
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: '0644'
+
+    - name: Create environment configuration file
+      template:
+        src: env.j2
+        dest: "{{ app_path }}/.env"
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: '0600'
+
+    - name: Create config.php from template
+      template:
+        src: config-aws.php.j2
+        dest: "{{ app_path }}/config.php"
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: '0644'
+
+    - name: Set proper permissions for application directory
+      file:
+        path: "{{ app_path }}"
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: '0755'
+        recurse: yes
+
+    - name: Create logs directory with proper permissions
+      file:
+        path: "{{ app_path }}/logs"
+        state: directory
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: '0755'
+
+    - name: Configure CloudWatch agent
+      template:
+        src: cloudwatch-config.json.j2
+        dest: /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Start CloudWatch agent
+      shell: |
+        /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+          -a fetch-config \
+          -m ec2 \
+          -s \
+          -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+      args:
+        executable: /bin/bash
+
+    - name: Enable Apache service
+      systemd:
+        name: httpd
+        enabled: yes
+        state: started
+
+    - name: Create systemd service for application (optional)
+      copy:
+        content: |
+          [Unit]
+          Description=Structured Study Planner
+          After=httpd.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/bin/true
+          RemainAfterExit=yes
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: /etc/systemd/system/study-planner.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Reload systemd
+
+  handlers:
+    - name: Restart Apache
+      systemd:
+        name: httpd
+        state: restarted
+
+    - name: Reload systemd
+      systemd:
+        daemon_reload: yes

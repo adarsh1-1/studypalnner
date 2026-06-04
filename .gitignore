@@ -1,0 +1,105 @@
+# Environment files
+.env
+.env.local
+.env.*.local
+terraform.tfvars
+terraform.tfvars.json
+!terraform.tfvars.example
+
+# Terraform files
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/terraform.tfstate
+terraform/terraform.tfstate.*
+terraform/crash.log
+terraform/override.tf
+terraform/override.tf.json
+terraform/*_override.tf
+terraform/*_override.tf.json
+
+# Ansible files
+ansible/inventory/hosts.local
+*.retry
+.ansible/
+
+# Application logs
+logs/
+*.log
+error.log
+access.log
+
+# Database
+*.sql.bak
+database-backup/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+
+# PHP
+vendor/
+composer.lock
+.php_cs.cache
+phpunit.xml
+
+# Node (if used for frontend)
+node_modules/
+npm-debug.log
+yarn-error.log
+dist/
+build/
+
+# Docker
+.dockerignore
+docker/mysql_data/
+docker/logs/
+
+# OS
+Thumbs.db
+.AppleDouble
+.LSOverride
+._*
+
+# Session files
+sessions/
+*.session
+
+# Backup files
+*.bak
+*.backup
+*~
+*.swp
+
+# Security
+*.pem
+*.key
+!*.pub
+.ssh/
+
+# CI/CD
+.github/workflows/secrets.yml
+.gitlab-ci-secret.yml
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+
+# AWS
+.aws/credentials
+.aws/config
+*.crt
+*.key

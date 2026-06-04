@@ -1,0 +1,56 @@
+<?php
+// AWS RDS Database configuration
+define('DB_HOST', getenv('DB_HOST') ?: '{{ rds_endpoint }}');
+define('DB_USER', getenv('DB_USER') ?: '{{ db_user }}');
+define('DB_PASS', getenv('DB_PASS') ?: '{{ db_password }}');
+define('DB_NAME', getenv('DB_NAME') ?: '{{ db_name }}');
+define('AWS_REGION', getenv('AWS_REGION') ?: '{{ aws_region }}');
+define('APP_ENV', getenv('APP_ENV') ?: 'production');
+define('APP_DEBUG', getenv('APP_DEBUG') ?: false);
+
+// Create PDO connection with proper error handling
+try {
+    $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4';
+    $pdo = new PDO(
+        $dsn,
+        DB_USER,
+        DB_PASS,
+        [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_TIMEOUT => 5,
+        ]
+    );
+} catch (PDOException $e) {
+    if (APP_DEBUG) {
+        die('Database connection failed: ' . $e->getMessage());
+    } else {
+        die('Database connection failed. Please contact administrator.');
+    }
+}
+
+// Start session if not already started
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Helper function to check if user is logged in
+function isLoggedIn() {
+    return isset($_SESSION['user_id']);
+}
+
+// Helper function to redirect if not logged in
+function requireLogin() {
+    if (!isLoggedIn()) {
+        header('Location: /login.php');
+        exit;
+    }
+}
+
+// Logging function for AWS CloudWatch
+function logMessage($level, $message) {
+    $log_entry = date('Y-m-d H:i:s') . " [$level] $message\n";
+    error_log($log_entry, 3, '/var/www/html/study-planner/logs/app.log');
+}
+?>

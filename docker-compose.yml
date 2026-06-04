@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: study-planner-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: study_planner
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: apppassword
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    networks:
+      - study-planner-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+      interval: 10s
+
+  php-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: study-planner-app
+    environment:
+      DB_HOST: mysql
+      DB_NAME: study_planner
+      DB_USER: appuser
+      DB_PASS: apppassword
+      APP_ENV: development
+      APP_DEBUG: "true"
+    ports:
+      - "80:80"
+    volumes:
+      - ./:/var/www/html/study-planner
+      - ./docker/php.ini:/usr/local/etc/php/conf.d/custom.ini
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - study-planner-network
+    command: /usr/sbin/httpd -D FOREGROUND
+
+volumes:
+  mysql_data:
+    driver: local
+
+networks:
+  study-planner-network:
+    driver: bridge

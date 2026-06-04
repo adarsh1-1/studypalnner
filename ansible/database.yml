@@ -1,0 +1,45 @@
+---
+- name: Initialize Database
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Wait for RDS to be ready
+      wait_for:
+        host: "{{ rds_endpoint }}"
+        port: 3306
+        delay: 10
+        timeout: 300
+
+    - name: Create database and tables
+      mysql_db:
+        login_host: "{{ rds_endpoint }}"
+        login_user: "{{ db_user }}"
+        login_password: "{{ db_password }}"
+        name: "{{ db_name }}"
+        state: present
+        encoding: utf8mb4
+
+    - name: Import database schema
+      mysql_query:
+        login_host: "{{ rds_endpoint }}"
+        login_user: "{{ db_user }}"
+        login_password: "{{ db_password }}"
+        login_db: "{{ db_name }}"
+        query: "{{ lookup('file', '../database.sql') }}"
+      register: db_import
+      failed_when:
+        - db_import.failed
+        - "'already exists' not in db_import.msg"
+
+    - name: Verify database connection
+      mysql_query:
+        login_host: "{{ rds_endpoint }}"
+        login_user: "{{ db_user }}"
+        login_password: "{{ db_password }}"
+        login_db: "{{ db_name }}"
+        query: "SELECT VERSION()"
+      register: db_version
+
+    - name: Display database version
+      debug:
+        msg: "Database version: {{ db_version.query_result[0][0]['VERSION()'] }}"
